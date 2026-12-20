@@ -20,9 +20,49 @@ const filterBtns = document.querySelectorAll('.filter-btn');
 const cpuSection = document.getElementById('cpuSection');
 const cpuList = document.getElementById('cpuList');
 
+const STORAGE_KEY = 'ios_debug_collected_files_v1';
+
+let collectedFiles = [];
 let currentAnalysis = null;
 let selectedSessionIdx = 0;
 let jetsamFilter = 'all';
+
+function loadStoredFiles() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredFiles(files) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(files));
+  } catch {
+    // Ignore quota errors for very large files; keep in memory
+  }
+}
+
+function mergeEntries(newEntries) {
+  const existing = collectedFiles.length > 0 ? collectedFiles : loadStoredFiles();
+  const map = new Map();
+  for (const f of existing) {
+    const sig = `${f.name}::${f.text.length}::${f.text.slice(0, 80)}`;
+    map.set(sig, f);
+  }
+  for (const f of newEntries) {
+    const sig = `${f.name}::${f.text.length}::${f.text.slice(0, 80)}`;
+    map.set(sig, f);
+  }
+  collectedFiles = Array.from(map.values());
+  saveStoredFiles(collectedFiles);
+  currentAnalysis = analyzeFiles(collectedFiles);
+  selectedSessionIdx = 0;
+  renderAll();
+}
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -135,6 +175,16 @@ function renderSummary(data) {
         'Cảnh báo quá tải CPU',
         `${data.cpuResources.length} lần`,
         data.cpuResources[0].appName
+      )
+    );
+  }
+
+  if (collectedFiles.length > 0) {
+    summaryGrid.appendChild(
+      makeSummaryCard(
+        'Tệp đang tổng hợp',
+        `${collectedFiles.length} tệp`,
+        collectedFiles.map((f) => f.name).join(', ')
       )
     );
   }
@@ -411,9 +461,7 @@ async function handleFiles(fileList) {
     }))
   );
 
-  currentAnalysis = analyzeFiles(entries);
-  selectedSessionIdx = 0;
-  renderAll();
+  mergeEntries(entries);
 }
 
 fileInput.addEventListener('change', (e) => {
@@ -451,8 +499,12 @@ filterBtns.forEach((btn) => {
 });
 
 resetBtn.addEventListener('click', () => {
+  collectedFiles = [];
   currentAnalysis = null;
   fileInput.value = '';
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {}
   resultsEl.classList.add('hidden');
   errorBanner.classList.add('hidden');
   resetBtn.classList.add('hidden');
@@ -471,9 +523,7 @@ async function loadFromSessionId(sessionId) {
     if (!Array.isArray(payload.files) || payload.files.length === 0) {
       throw new Error('Phiên không có tệp nào');
     }
-    currentAnalysis = analyzeFiles(payload.files);
-    selectedSessionIdx = 0;
-    renderAll();
+    mergeEntries(payload.files);
   } catch (err) {
     errorBanner.classList.remove('hidden');
     errorBanner.textContent = `Không thể tải phiên từ server (có thể đã hết hạn 15 phút): ${err?.message || 'Lỗi mạng'}`;
@@ -488,16 +538,26 @@ function loadFromUrl() {
     return;
   }
 
-  if (!window.location.hash) return;
-  try {
-    const entry = decodeHashPayload(window.location.hash);
-    if (!entry) return;
-    currentAnalysis = analyzeFiles([entry]);
+  if (window.location.hash) {
+    try {
+      const entry = decodeHashPayload(window.location.hash);
+      if (entry) {
+        mergeEntries([entry]);
+        return;
+      }
+    } catch (err) {
+      errorBanner.classList.remove('hidden');
+      errorBanner.textContent = `Không thể giải mã dữ liệu từ URL Shortcut: ${err?.message || 'Base64 không hợp lệ'}`;
+      return;
+    }
+  }
+
+  const saved = loadStoredFiles();
+  if (saved.length > 0) {
+    collectedFiles = saved;
+    currentAnalysis = analyzeFiles(collectedFiles);
     selectedSessionIdx = 0;
     renderAll();
-  } catch (err) {
-    errorBanner.classList.remove('hidden');
-    errorBanner.textContent = `Không thể giải mã dữ liệu từ URL Shortcut: ${err?.message || 'Base64 không hợp lệ'}`;
   }
 }
 
