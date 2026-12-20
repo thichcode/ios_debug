@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parseLogFile, analyzeFiles, getFriendlyAppName } from '../web/js/parser.js';
+import { parseLogFile, analyzeFiles, getFriendlyAppName, decodeHashPayload } from '../web/js/parser.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOGS_DIR = path.resolve(__dirname, '../logs');
@@ -75,4 +75,20 @@ test('analyzeFiles handles 0-byte, malformed, and unknown files without throwing
 
   assert.equal(result.powerSessions.length, 1);
   assert.equal(result.errors.length, 2);
+});
+
+test('decodeHashPayload decodes Base64 with 76-char line breaks from iOS Shortcuts', () => {
+  const sample = readLog('log-power-2026-12-20-194929.session');
+  const b64 = Buffer.from(sample, 'utf8').toString('base64');
+  // Simulate iOS Shortcuts 76-char line wrapping
+  const wrapped = b64.match(/.{1,76}/g).join('\n');
+  const hash = `#data=${encodeURIComponent(wrapped)}&name=my-log.session`;
+
+  const decoded = decodeHashPayload(hash);
+  assert.ok(decoded);
+  assert.equal(decoded.name, 'my-log.session');
+
+  const parsed = analyzeFiles([decoded]);
+  assert.equal(parsed.powerSessions.length, 1);
+  assert.equal(parsed.powerSessions[0].totalDrain, 24);
 });

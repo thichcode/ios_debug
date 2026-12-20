@@ -1,4 +1,4 @@
-import { analyzeFiles } from './parser.js';
+import { analyzeFiles, decodeHashPayload } from './parser.js';
 
 const dropzone = document.getElementById('dropzone');
 const fileInput = document.getElementById('fileInput');
@@ -412,4 +412,24 @@ resetBtn.addEventListener('click', () => {
   resultsEl.classList.add('hidden');
   errorBanner.classList.add('hidden');
   resetBtn.classList.add('hidden');
+  if (window.location.hash) {
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
 });
+
+function loadFromHash() {
+  if (!window.location.hash) return;
+  try {
+    const entry = decodeHashPayload(window.location.hash);
+    if (!entry) return;
+    currentAnalysis = analyzeFiles([entry]);
+    selectedSessionIdx = 0;
+    renderAll();
+  } catch (err) {
+    errorBanner.classList.remove('hidden');
+    errorBanner.textContent = `Không thể giải mã dữ liệu từ URL Shortcut: ${err?.message || 'Base64 không hợp lệ'}`;
+  }
+}
+
+window.addEventListener('hashchange', loadFromHash);
+loadFromHash();

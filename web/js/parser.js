@@ -235,6 +235,35 @@ export function parseLogFile(filename, text) {
 }
 
 /**
+ * Decodes a URL hash like `#data=<base64>&name=<optional>` produced by iOS Shortcuts.
+ * Handles 76-char line breaks inserted by iOS Shortcuts' Base64 Encode action.
+ * @param {string} hash
+ * @returns {{ name: string, text: string } | null}
+ */
+export function decodeHashPayload(hash) {
+  if (!hash || !hash.startsWith('#')) return null;
+  const params = new URLSearchParams(hash.slice(1));
+  const rawData = params.get('data');
+  if (!rawData) return null;
+
+  const cleaned = rawData.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+  const padLen = (4 - (cleaned.length % 4)) % 4;
+  const padded = cleaned + '='.repeat(padLen);
+
+  let text = '';
+  if (typeof Buffer !== 'undefined') {
+    text = Buffer.from(padded, 'base64').toString('utf8');
+  } else {
+    const bin = atob(padded);
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    text = new TextDecoder('utf-8').decode(bytes);
+  }
+
+  const name = params.get('name') || 'log-power-shortcut.session';
+  return { name, text };
+}
+
+/**
  * Parses and aggregates multiple iOS diagnostic files.
  * @param {Array<{name: string, text: string}>} fileEntries
  */
