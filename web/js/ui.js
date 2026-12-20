@@ -233,7 +233,7 @@ function renderInsights(data) {
   insightsSection.classList.remove('hidden');
   insightsList.replaceChildren();
 
-  for (const insight of insights) {
+  for (const insight of insights.slice(0, 10)) {
     const level = ['danger', 'warn', 'info'].includes(insight.level) ? insight.level : 'info';
     const card = document.createElement('div');
     card.className = `insight-card insight-${level}`;
@@ -310,7 +310,7 @@ function renderPowerSection(data) {
   powerList.replaceChildren();
   const maxBg = Math.max(1, ...session.apps.map((a) => a.bgEnergy));
   const totalBgEnergy = session.apps.reduce((acc, a) => acc + a.bgEnergy, 0);
-  for (const app of session.apps) {
+  for (const app of session.apps.slice(0, 10)) {
     const row = document.createElement('div');
     row.className = 'metric-row';
 
@@ -399,7 +399,7 @@ function renderJetsamSection(data) {
       if (jetsamFilter === 'app') return !p.isDaemon;
       return true;
     })
-    .slice(0, 25);
+    .slice(0, 10);
 
   jetsamList.replaceChildren();
   const maxVal = Math.max(
@@ -467,7 +467,7 @@ function renderCpuSection(data) {
   cpuSection.classList.remove('hidden');
   cpuList.replaceChildren();
 
-  for (const item of data.cpuResources) {
+  for (const item of data.cpuResources.slice(0, 10)) {
     const card = document.createElement('div');
     card.className = 'cpu-item';
 
@@ -490,7 +490,7 @@ function renderCpuSection(data) {
     cpuList.appendChild(card);
   }
 
-  for (const c of data.crashes) {
+  for (const c of data.crashes.slice(0, 10)) {
     const card = document.createElement('div');
     card.className = 'cpu-item';
 
@@ -507,7 +507,7 @@ function renderCpuSection(data) {
     cpuList.appendChild(card);
   }
 
-  for (const o of data.otherLogs) {
+  for (const o of data.otherLogs.slice(0, 10)) {
     const card = document.createElement('div');
     card.className = 'metric-row';
 
