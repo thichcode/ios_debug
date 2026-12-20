@@ -236,10 +236,25 @@ function parseAnalyticsNdjson(filename, text) {
       const msg = obj.message || obj;
       if (!msg || typeof msg !== 'object') continue;
 
-      const cc = pickNum(msg, ['CycleCount', 'last_value_CycleCount', 'cycle_count']);
-      const nom = pickNum(msg, ['NominalChargeCapacity', 'last_value_NominalChargeCapacity']);
+      const cc = pickNum(msg, [
+        'CycleCount',
+        'last_value_CycleCount',
+        'BatteryCycleCount',
+        'last_value_BatteryCycleCount',
+        'cycleCount',
+        'cycle_count',
+      ]);
+      const nom = pickNum(msg, [
+        'NominalChargeCapacity',
+        'last_value_NominalChargeCapacity',
+        'AppleRawMaxCapacity',
+        'last_value_AppleRawMaxCapacity',
+      ]);
       const des = pickNum(msg, ['DesignCapacity', 'last_value_DesignCapacity']);
-      const maxPct = pickNum(msg, ['MaximumCapacityPercent', 'last_value_MaximumCapacityPercent']);
+      const maxPct = pickNum(msg, [
+        'MaximumCapacityPercent',
+        'last_value_MaximumCapacityPercent',
+      ]);
       const dMax = pickNum(msg, ['DailyMaxSoc', 'last_value_DailyMaxSoc']);
       const dMin = pickNum(msg, ['DailyMinSoc', 'last_value_DailyMinSoc']);
 
@@ -278,7 +293,17 @@ export function parseLogFile(filename, text) {
         return { kind: 'analytics', data: batteryHealth };
       }
       if (filename.includes('Analytics-')) {
-        return { kind: 'unknown', error: `${filename}: Không có dữ liệu pin trong tệp Analytics` };
+        const lineCount = text.split(/\r?\n/).filter((l) => l.trim().startsWith('{')).length;
+        return {
+          kind: 'other',
+          data: {
+            filename,
+            bugType: 'Analytics',
+            appName: `Analytics (${lineCount} dòng · chưa thấy trường CycleCount)`,
+            timestamp: extractTimestampFromFilename(filename) || '',
+            osVersion: '',
+          },
+        };
       }
     }
 
