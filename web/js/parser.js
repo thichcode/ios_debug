@@ -201,12 +201,18 @@ export function parseLogFile(filename, text) {
       return { kind: 'unknown', error: `${filename}: Tệp rỗng (0 byte)` };
     }
 
-    if (filename.includes('Analytics-')) {
+    if (
+      filename.includes('Analytics-') ||
+      text.includes('"CycleCount"') ||
+      text.includes('"NominalChargeCapacity"')
+    ) {
       const batteryHealth = parseAnalyticsNdjson(filename, text);
       if (batteryHealth) {
         return { kind: 'analytics', data: batteryHealth };
       }
-      return { kind: 'unknown', error: `${filename}: Không có dữ liệu pin trong tệp Analytics` };
+      if (filename.includes('Analytics-')) {
+        return { kind: 'unknown', error: `${filename}: Không có dữ liệu pin trong tệp Analytics` };
+      }
     }
 
     const { header, bodyText } = splitHeaderAndBody(text);
