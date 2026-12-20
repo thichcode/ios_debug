@@ -302,7 +302,9 @@ function renderJetsamSection(data) {
 }
 
 function renderCpuSection(data) {
-  if (data.cpuResources.length === 0) {
+  const totalItems =
+    data.cpuResources.length + data.crashes.length + data.otherLogs.length;
+  if (totalItems === 0) {
     cpuSection.classList.add('hidden');
     return;
   }
@@ -315,11 +317,51 @@ function renderCpuSection(data) {
 
     const title = document.createElement('div');
     title.className = 'cpu-item-title';
-    title.textContent = `${item.appName} (${item.timestamp})`;
+    const typeLabel =
+      item.resourceType === 'wakeups'
+        ? 'Wakeups'
+        : item.resourceType === 'diskwrites'
+        ? 'Disk Writes'
+        : 'CPU';
+    title.textContent = `[${typeLabel}] ${item.appName} (${item.timestamp})`;
 
     const detail = document.createElement('div');
     detail.className = 'cpu-item-detail';
-    detail.textContent = item.cpuLine;
+    detail.textContent = item.detailLine || item.cpuLine;
+
+    card.appendChild(title);
+    card.appendChild(detail);
+    cpuList.appendChild(card);
+  }
+
+  for (const c of data.crashes) {
+    const card = document.createElement('div');
+    card.className = 'cpu-item';
+
+    const title = document.createElement('div');
+    title.className = 'cpu-item-title';
+    title.textContent = `[Crash · bug ${c.bugType}] ${c.appName} (${c.timestamp})`;
+
+    const detail = document.createElement('div');
+    detail.className = 'cpu-item-detail';
+    detail.textContent = c.reason;
+
+    card.appendChild(title);
+    card.appendChild(detail);
+    cpuList.appendChild(card);
+  }
+
+  for (const o of data.otherLogs) {
+    const card = document.createElement('div');
+    card.className = 'metric-row';
+
+    const title = document.createElement('div');
+    title.className = 'metric-title';
+    title.textContent = `${o.appName} (bug_type: ${o.bugType})`;
+
+    const detail = document.createElement('div');
+    detail.className = 'metric-sub';
+    detail.textContent = `${o.filename}${o.timestamp ? ` · ${o.timestamp}` : ''}${o.osVersion ? ` · ${o.osVersion}` : ''}`;
 
     card.appendChild(title);
     card.appendChild(detail);
@@ -342,6 +384,8 @@ function renderAll() {
     data.powerSessions.length > 0 ||
     data.jetsamSnapshots.length > 0 ||
     data.cpuResources.length > 0 ||
+    data.crashes.length > 0 ||
+    data.otherLogs.length > 0 ||
     Boolean(data.batteryHealth);
 
   if (!hasAnyData) {

@@ -143,18 +143,67 @@ function parseJetsamEvent(filename, header, bodyText) {
   };
 }
 
-function parseCpuResource(filename, header, bodyText) {
+function parseResourceException(filename, header, bodyText) {
   const lines = bodyText.split(/\r?\n/);
-  const cpuLineRaw = lines.find((l) => l.trim().startsWith('CPU:')) || '';
-  const eventLineRaw = lines.find((l) => l.trim().startsWith('Event:')) || '';
+  const findLine = (prefixes) => {
+    for (const prefix of prefixes) {
+      const found = lines.find((l) => l.trim().toLowerCase().startsWith(prefix.toLowerCase()));
+      if (found) return found.trim();
+    }
+    return '';
+  };
+
+  const eventLine = findLine(['Event:']);
+  const detailLine =
+    findLine(['CPU:', 'Wakeups:', 'Disk writes:', 'Writes:', 'Power:']) ||
+    findLine(['Action taken:']) ||
+    'Vượt ngưỡng tài nguyên';
+
+  let resourceType = 'cpu';
+  if (filename.includes('diskwrites') || eventLine.toLowerCase().includes('disk')) {
+    resourceType = 'diskwrites';
+  } else if (filename.includes('wakeups') || eventLine.toLowerCase().includes('wakeup')) {
+    resourceType = 'wakeups';
+  }
 
   return {
     filename,
+    resourceType,
     appName: header?.app_name || header?.name || filename.split('.')[0],
     timestamp: header?.timestamp || extractTimestampFromFilename(filename) || '',
     durationMs: Number(header?.duration_ms) || 0,
-    event: eventLineRaw.replace(/^Event:\s*/i, '').trim() || 'cpu usage',
-    cpuLine: cpuLineRaw.replace(/^CPU:\s*/i, '').trim() || 'Vượt ngưỡng CPU',
+    event: eventLine.replace(/^Event:\s*/i, '').trim() || resourceType,
+    cpuLine: detailLine.replace(/^(CPU|Wakeups|Disk writes|Writes|Power):\s*/i, '').trim(),
+    detailLine,
+  };
+}
+
+function parseCrashReport(filename, header, bodyText) {
+  let payload = null;
+  if (bodyText && bodyText.trim().startsWith('{')) {
+    try {
+      payload = JSON.parse(bodyText);
+    } catch {
+      payload = null;
+    }
+  }
+
+  const appName =
+    header?.app_name ||
+    payload?.procName ||
+    header?.name ||
+    filename.split('-')[0];
+  const excType = payload?.exception?.type || '';
+  const excSub = payload?.exception?.subtype || '';
+  const termReason = payload?.termination?.reason || '';
+  const summaryParts = [excType, excSub, termReason].filter(Boolean);
+
+  return {
+    filename,
+    appName,
+    timestamp: header?.timestamp || extractTimestampFromFilename(filename) || '',
+    bugType: String(header?.bug_type ?? ''),
+    reason: summaryParts.join(' · ') || 'Ứng dụng gặp sự cố / bị đóng đột ngột',
   };
 }
 
@@ -221,11 +270,32 @@ export function parseLogFile(filename, text) {
     if (bugType === '278' || filename.startsWith('log-power-')) {
       return { kind: 'power', data: parsePowerSession(filename, header, bodyText) };
     }
-    if (bugType === '202' || filename.includes('.cpu_resource-')) {
-      return { kind: 'cpu_resource', data: parseCpuResource(filename, header, bodyText) };
+    if (
+      bugType === '202' ||
+      filename.includes('.cpu_resource-') ||
+      filename.includes('.diskwrites_resource-') ||
+      filename.includes('.wakeups_resource-')
+    ) {
+      return { kind: 'cpu_resource', data: parseResourceException(filename, header, bodyText) };
     }
     if (bugType === '298' || filename.startsWith('JetsamEvent-') || bodyText.includes('"processes"')) {
       return { kind: 'jetsam', data: parseJetsamEvent(filename, header, bodyText) };
+    }
+    if (bugType === '309' || bugType === '109' || bugType === '288') {
+      return { kind: 'crash', data: parseCrashReport(filename, header, bodyText) };
+    }
+
+    if (header && (header.bug_type !== undefined || header.timestamp || header.os_version)) {
+      return {
+        kind: 'other',
+        data: {
+          filename,
+          bugType: bugType || '-',
+          appName: header.app_name || header.name || filename.split('-')[0],
+          timestamp: header.timestamp || extractTimestampFromFilename(filename) || '',
+          osVersion: header.os_version || '',
+        },
+      };
     }
 
     return { kind: 'unknown', error: `${filename}: Định dạng log chưa hỗ trợ` };
@@ -271,6 +341,8 @@ export function analyzeFiles(fileEntries) {
   const powerSessions = [];
   const jetsamSnapshots = [];
   const cpuResources = [];
+  const crashes = [];
+  const otherLogs = [];
   const errors = [];
   let batteryHealth = null;
 
@@ -282,6 +354,10 @@ export function analyzeFiles(fileEntries) {
       jetsamSnapshots.push(res.data);
     } else if (res.kind === 'cpu_resource') {
       cpuResources.push(res.data);
+    } else if (res.kind === 'crash') {
+      crashes.push(res.data);
+    } else if (res.kind === 'other') {
+      otherLogs.push(res.data);
     } else if (res.kind === 'analytics') {
       batteryHealth = res.data;
     } else if (res.error) {
@@ -327,6 +403,8 @@ export function analyzeFiles(fileEntries) {
     jetsamSnapshots,
     jetsamDelta,
     cpuResources,
+    crashes,
+    otherLogs,
     batteryHealth,
     errors,
   };

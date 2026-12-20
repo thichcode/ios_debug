@@ -92,3 +92,28 @@ test('decodeHashPayload decodes Base64 with 76-char line breaks from iOS Shortcu
   assert.equal(parsed.powerSessions.length, 1);
   assert.equal(parsed.powerSessions[0].totalDrain, 24);
 });
+
+test('parseLogFile parses wakeups_resource, diskwrites_resource, crash, and other iOS logs', () => {
+  const wakeup = parseLogFile(
+    'demo.wakeups_resource-2026-12-20-100000.ips',
+    '{"bug_type":"202","app_name":"DemoApp","timestamp":"2026-12-20 10:00:00 +0700"}\nEvent: wakeups\nWakeups: 45001 wakeups over 150 seconds (300 wakeups per second average)'
+  );
+  assert.equal(wakeup.kind, 'cpu_resource');
+  assert.equal(wakeup.data.resourceType, 'wakeups');
+  assert.match(wakeup.data.detailLine, /45001 wakeups/);
+
+  const crash = parseLogFile(
+    'SomeApp-2026-12-20-100000.ips',
+    '{"bug_type":"309","app_name":"SomeApp","timestamp":"2026-12-20 10:00:00 +0700"}\n{"procName":"SomeApp","exception":{"type":"EXC_CRASH","subtype":"SIGABRT"}}'
+  );
+  assert.equal(crash.kind, 'crash');
+  assert.equal(crash.data.appName, 'SomeApp');
+  assert.match(crash.data.reason, /EXC_CRASH/);
+
+  const other = parseLogFile(
+    'SFA-local.json-2026-12-20-195349.ips',
+    '{"bug_type":"313","os_version":"iPhone OS 18.4","timestamp":"2026-12-20 19:53:49 +0700"}\n{}'
+  );
+  assert.equal(other.kind, 'other');
+  assert.equal(other.data.bugType, '313');
+});

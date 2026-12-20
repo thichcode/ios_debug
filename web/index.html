@@ -26,7 +26,8 @@
         <h2>Kéo-thả hoặc chọn tệp log iPhone</h2>
         <p class="dropzone-hint">
           Hỗ trợ <code>log-power-*.session</code>, <code>JetsamEvent-*.ips</code>,
-          <code>*.cpu_resource-*.ips</code>, <code>Analytics-*.ips</code>
+          <code>*.cpu_resource</code>, <code>*.wakeups_resource</code>,
+          <code>*.diskwrites_resource</code>, <code>Analytics-*.ips</code> và crash log
         </p>
         <label class="btn-primary" for="fileInput">
           Chọn tệp từ iPhone / Tệp
@@ -78,8 +79,8 @@
         <section id="cpuSection" class="panel hidden">
           <div class="panel-header">
             <div>
-              <h2>Cảnh báo quá tải CPU</h2>
-              <p class="panel-sub">Các tiến trình vượt ngưỡng CPU từ <code>*.cpu_resource</code></p>
+              <h2>Cảnh báo tài nguyên &amp; Sự cố</h2>
+              <p class="panel-sub">Quá tải CPU, Wakeups, ghi đĩa (<code>resource</code>) và crash ứng dụng</p>
             </div>
           </div>
           <div id="cpuList" class="cpu-list"></div>
