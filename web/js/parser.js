@@ -209,34 +209,52 @@ function parseCrashReport(filename, header, bodyText) {
 
 function parseAnalyticsNdjson(filename, text) {
   const lines = text.split(/\r?\n/).filter((l) => l.trim().startsWith('{'));
-  let batteryHealth = null;
+  const merged = {
+    filename,
+    cycleCount: null,
+    nominalChargeCapacity: null,
+    designCapacity: null,
+    maximumCapacityPercent: null,
+    dailyMaxSoc: null,
+    dailyMinSoc: null,
+  };
+  let found = false;
+
+  const pickNum = (obj, keys) => {
+    for (const k of keys) {
+      if (obj[k] !== undefined && obj[k] !== null) {
+        const n = Number(obj[k]);
+        if (!Number.isNaN(n)) return n;
+      }
+    }
+    return null;
+  };
 
   for (const line of lines) {
     try {
       const obj = JSON.parse(line);
       const msg = obj.message || obj;
-      if (
-        msg &&
-        (msg.CycleCount !== undefined ||
-          msg.NominalChargeCapacity !== undefined ||
-          msg.MaximumCapacityPercent !== undefined)
-      ) {
-        batteryHealth = {
-          filename,
-          cycleCount: Number(msg.CycleCount) || null,
-          nominalChargeCapacity: Number(msg.NominalChargeCapacity) || null,
-          designCapacity: Number(msg.DesignCapacity) || null,
-          maximumCapacityPercent: Number(msg.MaximumCapacityPercent) || null,
-          dailyMaxSoc: Number(msg.DailyMaxSoc) || null,
-          dailyMinSoc: Number(msg.DailyMinSoc) || null,
-        };
-      }
+      if (!msg || typeof msg !== 'object') continue;
+
+      const cc = pickNum(msg, ['CycleCount', 'last_value_CycleCount', 'cycle_count']);
+      const nom = pickNum(msg, ['NominalChargeCapacity', 'last_value_NominalChargeCapacity']);
+      const des = pickNum(msg, ['DesignCapacity', 'last_value_DesignCapacity']);
+      const maxPct = pickNum(msg, ['MaximumCapacityPercent', 'last_value_MaximumCapacityPercent']);
+      const dMax = pickNum(msg, ['DailyMaxSoc', 'last_value_DailyMaxSoc']);
+      const dMin = pickNum(msg, ['DailyMinSoc', 'last_value_DailyMinSoc']);
+
+      if (cc !== null) { merged.cycleCount = cc; found = true; }
+      if (nom !== null) { merged.nominalChargeCapacity = nom; found = true; }
+      if (des !== null) { merged.designCapacity = des; found = true; }
+      if (maxPct !== null) { merged.maximumCapacityPercent = maxPct; found = true; }
+      if (dMax !== null) { merged.dailyMaxSoc = dMax; found = true; }
+      if (dMin !== null) { merged.dailyMinSoc = dMin; found = true; }
     } catch {
       // Skip individual malformed NDJSON lines
     }
   }
 
-  return batteryHealth;
+  return found ? merged : null;
 }
 
 /**
@@ -252,8 +270,8 @@ export function parseLogFile(filename, text) {
 
     if (
       filename.includes('Analytics-') ||
-      text.includes('"CycleCount"') ||
-      text.includes('"NominalChargeCapacity"')
+      text.includes('CycleCount') ||
+      text.includes('NominalChargeCapacity')
     ) {
       const batteryHealth = parseAnalyticsNdjson(filename, text);
       if (batteryHealth) {

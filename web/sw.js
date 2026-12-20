@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ios-pin-log-v5';
+const CACHE_NAME = 'ios-pin-log-v6';
 const ASSETS = [
   './',
   './index.html',

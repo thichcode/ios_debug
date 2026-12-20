@@ -117,3 +117,17 @@ test('parseLogFile parses wakeups_resource, diskwrites_resource, crash, and othe
   assert.equal(other.kind, 'other');
   assert.equal(other.data.bugType, '313');
 });
+
+test('parseLogFile merges last_value_CycleCount and NominalChargeCapacity from Analytics NDJSON', () => {
+  const analytics = [
+    '{"bug_type":"193","os_version":"iPhone OS 18.4"}',
+    '{"message":{"last_value_CycleCount":1960},"name":"com.apple.power.battery"}',
+    '{"message":{"last_value_NominalChargeCapacity":3349,"last_value_DesignCapacity":3943},"name":"com.apple.power.battery"}',
+  ].join('\n');
+
+  const res = parseLogFile('Analytics-2026-12-20-070059.ips', analytics);
+  assert.equal(res.kind, 'analytics');
+  assert.equal(res.data.cycleCount, 1960);
+  assert.equal(res.data.nominalChargeCapacity, 3349);
+  assert.equal(res.data.designCapacity, 3943);
+});
