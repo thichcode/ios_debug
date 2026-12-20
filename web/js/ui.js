@@ -456,12 +456,38 @@ resetBtn.addEventListener('click', () => {
   resultsEl.classList.add('hidden');
   errorBanner.classList.add('hidden');
   resetBtn.classList.add('hidden');
-  if (window.location.hash) {
-    history.replaceState(null, '', window.location.pathname + window.location.search);
+  if (window.location.hash || window.location.search) {
+    history.replaceState(null, '', window.location.pathname);
   }
 });
 
-function loadFromHash() {
+async function loadFromSessionId(sessionId) {
+  try {
+    const resp = await fetch(`./api/session/${encodeURIComponent(sessionId)}`);
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+    const payload = await resp.json();
+    if (!Array.isArray(payload.files) || payload.files.length === 0) {
+      throw new Error('Phiên không có tệp nào');
+    }
+    currentAnalysis = analyzeFiles(payload.files);
+    selectedSessionIdx = 0;
+    renderAll();
+  } catch (err) {
+    errorBanner.classList.remove('hidden');
+    errorBanner.textContent = `Không thể tải phiên từ server (có thể đã hết hạn 15 phút): ${err?.message || 'Lỗi mạng'}`;
+  }
+}
+
+function loadFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const sessionId = params.get('id');
+  if (sessionId) {
+    loadFromSessionId(sessionId);
+    return;
+  }
+
   if (!window.location.hash) return;
   try {
     const entry = decodeHashPayload(window.location.hash);
@@ -475,5 +501,5 @@ function loadFromHash() {
   }
 }
 
-window.addEventListener('hashchange', loadFromHash);
-loadFromHash();
+window.addEventListener('hashchange', loadFromUrl);
+loadFromUrl();

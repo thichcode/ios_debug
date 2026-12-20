@@ -1,0 +1,11 @@
+services:
+  ios-debug:
+    build: .
+    container_name: ios-debug
+    restart: unless-stopped
+    networks:
+      - vibe-scanner_default
+
+networks:
+  vibe-scanner_default:
+    external: true
