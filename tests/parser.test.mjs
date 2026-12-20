@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { parseLogFile, analyzeFiles, getFriendlyAppName } from '../web/js/parser.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const LOGS_DIR = path.resolve(__dirname, '../logs');
+
+function readLog(name) {
+  return fs.readFileSync(path.join(LOGS_DIR, name), 'utf8');
+}
+
+test('getFriendlyAppName maps known bundle IDs and falls back cleanly', () => {
+  assert.equal(getFriendlyAppName('com.apple.AppStore'), 'App Store');
+  assert.equal(getFriendlyAppName('com.thucnv.vietnam-lunarcalendar'), 'Lịch Vạn Niên');
+  assert.equal(getFriendlyAppName('com.example.unknown'), 'com.example.unknown');
+});
+
+test('parseLogFile parses log-power session and defaults missing app_energy to 0', () => {
+  const res = parseLogFile(
+    'log-power-2026-12-19-063615.session',
+    readLog('log-power-2026-12-19-063615.session')
+  );
+  assert.equal(res.kind, 'power');
+  assert.equal(res.data.totalDrain, 51);
+  assert.equal(res.data.energyConsumed, 5256998);
+  assert.equal(res.data.pluggedInDuration, 0);
+
+  const lunar = res.data.apps.find((a) => a.bundleId === 'com.thucnv.vietnam-lunarcalendar');
+  assert.ok(lunar, 'Lunar calendar app should be present');
+  assert.equal(lunar.bgEnergy, 5185);
+
+  const sms = res.data.apps.find((a) => a.bundleId === 'com.apple.MobileSMS');
+  assert.ok(sms, 'MobileSMS should be present');
+  assert.equal(sms.bgEnergy, 0);
+  assert.equal(sms.totalEnergy, 0);
+});
+
+test('analyzeFiles computes JetsamEvent delta even when files are out of order', () => {
+  const later = readLog('JetsamEvent-2026-12-20-194755.ips');
+  const earlier = readLog('JetsamEvent-2026-12-20-021625.ips');
+
+  const result = analyzeFiles([
+    { name: 'JetsamEvent-2026-12-20-194755.ips', text: later },
+    { name: 'JetsamEvent-2026-12-20-021625.ips', text: earlier },
+  ]);
+
+  assert.equal(result.jetsamSnapshots.length, 2);
+  assert.ok(result.jetsamDelta, 'jetsamDelta should be computed');
+
+  const linkd = result.jetsamDelta.processes.find((p) => p.name === 'linkd');
+  assert.ok(linkd);
+  assert.ok(Math.abs(linkd.deltaCpuTime - 274.34) < 0.1, `Expected ~274.34, got ${linkd.deltaCpuTime}`);
+});
+
+test('parseLogFile parses cpu_resource exception logs', () => {
+  const res = parseLogFile(
+    'knowledgeconstructiond.cpu_resource-2026-12-14-074011.ips',
+    readLog('knowledgeconstructiond.cpu_resource-2026-12-14-074011.ips')
+  );
+  assert.equal(res.kind, 'cpu_resource');
+  assert.equal(res.data.appName, 'knowledgeconstructiond');
+  assert.match(res.data.cpuLine, /96% cpu average/);
+});
+
+test('analyzeFiles handles 0-byte, malformed, and unknown files without throwing', () => {
+  const result = analyzeFiles([
+    { name: 'Analytics-2026-12-20-070059.ips.ca.synced', text: '' },
+    { name: 'broken.ips', text: '{not valid json' },
+    { name: 'log-power-2026-12-20-194929.session', text: readLog('log-power-2026-12-20-194929.session') },
+  ]);
+
+  assert.equal(result.powerSessions.length, 1);
+  assert.equal(result.errors.length, 2);
+});

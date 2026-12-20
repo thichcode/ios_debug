@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0b0f17" />
+  <title>Phân tích Pin Chờ iPhone</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div>
+        <h1>Phân tích Pin Chờ iPhone</h1>
+        <p class="subtitle">100% xử lý trên máy · Không gửi dữ liệu ra ngoài</p>
+      </div>
+      <button id="resetBtn" class="btn-secondary hidden" type="button">Làm mới</button>
+    </header>
+
+    <main>
+      <section class="dropzone" id="dropzone" aria-label="Khu vực chọn hoặc kéo thả tệp log iPhone">
+        <div class="dropzone-icon" aria-hidden="true">🔋</div>
+        <h2>Kéo-thả hoặc chọn tệp log iPhone</h2>
+        <p class="dropzone-hint">
+          Hỗ trợ <code>log-power-*.session</code>, <code>JetsamEvent-*.ips</code>,
+          <code>*.cpu_resource-*.ips</code>, <code>Analytics-*.ips</code>
+        </p>
+        <label class="btn-primary" for="fileInput">
+          Chọn tệp từ iPhone / Tệp
+        </label>
+        <input id="fileInput" type="file" multiple accept=".ips,.session,.json,.txt,.synced" />
+      </section>
+
+      <details class="guide-card">
+        <summary>Cách lấy tệp trên iPhone không cần cắm USB (3 bước)</summary>
+        <ol>
+          <li>Vào <strong>Cài đặt &gt; Quyền riêng tư &amp; Bảo mật &gt; Phân tích &amp; Cải tiến &gt; Dữ liệu Phân tích</strong>.</li>
+          <li>Tìm các tệp <code>log-power-...</code>, <code>JetsamEvent-...</code> hoặc <code>*.cpu_resource-...</code>, bấm <strong>Chia sẻ (Share) &gt; Lưu vào Tệp (Save to Files)</strong>.</li>
+          <li>Quay lại trang web này, bấm <strong>Chọn tệp từ iPhone / Tệp</strong> và chọn cùng lúc các tệp vừa lưu.</li>
+        </ol>
+      </details>
+
+      <section id="errorBanner" class="error-banner hidden" aria-live="polite"></section>
+
+      <section id="results" class="results hidden">
+        <div id="summaryGrid" class="summary-grid"></div>
+
+        <section id="powerSection" class="panel hidden">
+          <div class="panel-header">
+            <div>
+              <h2>Ứng dụng tiêu thụ pin lúc chờ</h2>
+              <p class="panel-sub">Xếp hạng theo năng lượng nền (<code>bg</code>) từ <code>log-power</code></p>
+            </div>
+            <select id="sessionSelect" class="select-input hidden" aria-label="Chọn phiên log-power"></select>
+          </div>
+          <div id="powerMeta" class="meta-pills"></div>
+          <div id="powerList" class="metric-list"></div>
+        </section>
+
+        <section id="jetsamSection" class="panel hidden">
+          <div class="panel-header">
+            <div>
+              <h2>Tiến trình hệ thống &amp; CPU</h2>
+              <p id="jetsamSub" class="panel-sub">Dữ liệu từ <code>JetsamEvent</code></p>
+            </div>
+            <div class="filter-group" role="group" aria-label="Lọc tiến trình">
+              <button type="button" class="filter-btn active" data-filter="all">Tất cả</button>
+              <button type="button" class="filter-btn" data-filter="daemon">Daemon</button>
+              <button type="button" class="filter-btn" data-filter="app">App</button>
+            </div>
+          </div>
+          <div id="jetsamList" class="metric-list"></div>
+        </section>
+
+        <section id="cpuSection" class="panel hidden">
+          <div class="panel-header">
+            <div>
+              <h2>Cảnh báo quá tải CPU</h2>
+              <p class="panel-sub">Các tiến trình vượt ngưỡng CPU từ <code>*.cpu_resource</code></p>
+            </div>
+          </div>
+          <div id="cpuList" class="cpu-list"></div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="./js/ui.js"></script>
+</body>
+</html>

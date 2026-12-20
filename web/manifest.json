@@ -1,0 +1,10 @@
+{
+  "name": "iOS Standby Battery Analyzer",
+  "short_name": "iOS Pin Log",
+  "description": "Phân tích log pin lúc chờ iPhone hoàn toàn trên trình duyệt, không cần USB.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "lang": "vi"
+}
