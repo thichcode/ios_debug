@@ -29,18 +29,28 @@
           <code>*.cpu_resource</code>, <code>*.wakeups_resource</code>,
           <code>*.diskwrites_resource</code>, <code>Analytics-*.ips</code> và crash log
         </p>
-        <label class="btn-primary" for="fileInput">
-          Chọn tệp từ iPhone / Tệp
-        </label>
+        <div class="dropzone-actions">
+          <label class="btn-primary" for="fileInput">
+            Chọn tệp từ iPhone / Tệp
+          </label>
+          <a
+            class="btn-shortcut"
+            href="https://www.icloud.com/shortcuts/aad1643e7ca445b3b64afcec22a002b6"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            ⚡ Cài Shortcut 1 chạm (ios-debug)
+          </a>
+        </div>
         <input id="fileInput" type="file" multiple />
       </section>
 
       <details class="guide-card">
         <summary>Cách lấy tệp trên iPhone không cần cắm USB (3 bước)</summary>
         <ol>
+          <li>Cài sẵn Shortcut <a href="https://www.icloud.com/shortcuts/aad1643e7ca445b3b64afcec22a002b6" target="_blank" rel="noopener noreferrer"><strong>ios-debug</strong></a> (chỉ cần làm 1 lần).</li>
           <li>Vào <strong>Cài đặt &gt; Quyền riêng tư &amp; Bảo mật &gt; Phân tích &amp; Cải tiến &gt; Dữ liệu Phân tích</strong>.</li>
-          <li>Tìm các tệp <code>log-power-...</code>, <code>JetsamEvent-...</code> hoặc <code>*.cpu_resource-...</code>, bấm <strong>Chia sẻ (Share) &gt; Lưu vào Tệp (Save to Files)</strong>.</li>
-          <li>Quay lại trang web này, bấm <strong>Chọn tệp từ iPhone / Tệp</strong> và chọn cùng lúc các tệp vừa lưu.</li>
+          <li>Mở tệp <code>log-power-...</code> (hoặc <code>*.cpu_resource</code>, <code>*.wakeups_resource</code>...), bấm <strong>Chia sẻ (Share) &gt; ios-debug</strong> để mở thẳng kết quả tại đây — hoặc chọn <strong>Lưu vào Tệp</strong> rồi bấm <strong>Chọn tệp từ iPhone / Tệp</strong> nếu muốn phân tích nhiều tệp cùng lúc (kể cả <code>JetsamEvent</code>).</li>
         </ol>
       </details>
 

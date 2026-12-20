@@ -120,8 +120,16 @@ code {
   overflow: hidden;
 }
 
+.dropzone-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
 .btn-primary,
-.btn-secondary {
+.btn-secondary,
+.btn-shortcut {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -132,11 +140,18 @@ code {
   font-size: 0.94rem;
   cursor: pointer;
   border: none;
+  text-decoration: none;
 }
 
 .btn-primary {
   background: var(--accent);
   color: #ffffff;
+}
+
+.btn-shortcut {
+  background: var(--ok-soft);
+  color: var(--ok);
+  border: 1px solid rgba(16, 185, 129, 0.35);
 }
 
 .btn-secondary {
