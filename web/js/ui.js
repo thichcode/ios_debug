@@ -7,6 +7,10 @@ const errorBanner = document.getElementById('errorBanner');
 const resultsEl = document.getElementById('results');
 const summaryGrid = document.getElementById('summaryGrid');
 
+const insightsSection = document.getElementById('insightsSection');
+const insightsList = document.getElementById('insightsList');
+const copyReportBtn = document.getElementById('copyReportBtn');
+
 const powerSection = document.getElementById('powerSection');
 const sessionSelect = document.getElementById('sessionSelect');
 const powerMeta = document.getElementById('powerMeta');
@@ -86,6 +90,18 @@ function formatDuration(sec) {
   return `${hr}g ${remMin}p`;
 }
 
+function formatMemory(bytes) {
+  if (!bytes) return '0 MB';
+  const mb = bytes / (1024 * 1024);
+  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+}
+
+const INSIGHT_LEVEL_LABELS = {
+  danger: 'Nguy hiểm',
+  warn: 'Cần chú ý',
+  info: 'Gợi ý',
+};
+
 function makeSummaryCard(label, value, sub) {
   const card = document.createElement('div');
   card.className = 'summary-card';
@@ -126,13 +142,31 @@ function renderSummary(data) {
     );
 
     const topApp = session.apps.find((a) => a.bgEnergy > 0 || a.bgUnpluggedSec > 0);
+    const totalBgEnergy = session.apps.reduce((acc, a) => acc + a.bgEnergy, 0);
+    const topShare = topApp && totalBgEnergy > 0
+      ? ` · ${Math.round((topApp.bgEnergy / totalBgEnergy) * 100)}% năng lượng nền`
+      : '';
     summaryGrid.appendChild(
       makeSummaryCard(
         'App hao nền nhất',
         topApp ? topApp.name : 'Không đáng kể',
-        topApp ? `bg_E: ${topApp.bgEnergy.toLocaleString()} · ${topApp.bgUnpluggedSec}s nền` : ''
+        topApp ? `bg_E: ${topApp.bgEnergy.toLocaleString()} · ${topApp.bgUnpluggedSec}s nền${topShare}` : ''
       )
     );
+
+    const unpluggedSessions = data.powerSessions.filter((s) => !s.pluggedInDuration);
+    if (unpluggedSessions.length >= 2) {
+      const avgDrain = Math.round(
+        unpluggedSessions.reduce((acc, s) => acc + s.totalDrain, 0) / unpluggedSessions.length
+      );
+      summaryGrid.appendChild(
+        makeSummaryCard(
+          'Tụt pin TB lúc chờ',
+          `${avgDrain}% / phiên`,
+          `${unpluggedSessions.length} phiên không cắm sạc`
+        )
+      );
+    }
   }
 
   if (data.jetsamDelta) {
@@ -190,6 +224,53 @@ function renderSummary(data) {
   }
 }
 
+function renderInsights(data) {
+  const insights = data.insights || [];
+  if (insights.length === 0) {
+    insightsSection.classList.add('hidden');
+    return;
+  }
+  insightsSection.classList.remove('hidden');
+  insightsList.replaceChildren();
+
+  for (const insight of insights) {
+    const level = ['danger', 'warn', 'info'].includes(insight.level) ? insight.level : 'info';
+    const card = document.createElement('div');
+    card.className = `insight-card insight-${level}`;
+
+    const head = document.createElement('div');
+    head.className = 'insight-head';
+
+    const badge = document.createElement('span');
+    badge.className = 'insight-level';
+    badge.textContent = INSIGHT_LEVEL_LABELS[level];
+
+    const title = document.createElement('span');
+    title.className = 'insight-title';
+    title.textContent = insight.title;
+
+    head.appendChild(badge);
+    head.appendChild(title);
+    card.appendChild(head);
+
+    if (insight.detail) {
+      const detail = document.createElement('p');
+      detail.className = 'insight-detail';
+      detail.textContent = insight.detail;
+      card.appendChild(detail);
+    }
+
+    if (insight.action) {
+      const action = document.createElement('p');
+      action.className = 'insight-action';
+      action.textContent = `Cách xử lý: ${insight.action}`;
+      card.appendChild(action);
+    }
+
+    insightsList.appendChild(card);
+  }
+}
+
 function renderPowerSection(data) {
   if (data.powerSessions.length === 0) {
     powerSection.classList.add('hidden');
@@ -228,6 +309,7 @@ function renderPowerSection(data) {
 
   powerList.replaceChildren();
   const maxBg = Math.max(1, ...session.apps.map((a) => a.bgEnergy));
+  const totalBgEnergy = session.apps.reduce((acc, a) => acc + a.bgEnergy, 0);
   for (const app of session.apps) {
     const row = document.createElement('div');
     row.className = 'metric-row';
@@ -241,7 +323,10 @@ function renderPowerSection(data) {
 
     const val = document.createElement('span');
     val.className = 'metric-val';
-    val.textContent = app.bgEnergy > 0 ? `${app.bgEnergy.toLocaleString()} bg_E` : `${app.bgTotalSec}s nền`;
+    const share = totalBgEnergy > 0 ? ` · ${Math.round((app.bgEnergy / totalBgEnergy) * 100)}%` : '';
+    val.textContent = app.bgEnergy > 0
+      ? `${app.bgEnergy.toLocaleString()} bg_E${share}`
+      : `${app.bgTotalSec}s nền`;
 
     top.appendChild(title);
     top.appendChild(val);
@@ -252,10 +337,31 @@ function renderPowerSection(data) {
       app.bundleId !== app.name ? app.bundleId : null,
       `Nền rút sạc: ${app.bgUnpluggedSec}s`,
       `Tổng nền: ${app.bgTotalSec}s`,
+      app.fgTotalSec > 0 ? `Mở màn hình: ${Math.round(app.fgTotalSec)}s` : null,
+      app.fgEnergy > 0 ? `fg_E: ${app.fgEnergy.toLocaleString()}` : null,
+      app.bgLocationSec > 0 ? `Định vị nền: ${Math.round(app.bgLocationSec)}s` : null,
+      app.bgAudioSec > 0 ? `Audio nền: ${Math.round(app.bgAudioSec)}s` : null,
       `Wi-Fi: ${formatBytes(app.wifiBytes)}`,
       app.cellBytes > 0 ? `4G/5G: ${formatBytes(app.cellBytes)}` : null,
+      app.peakMemoryBytes > 0 ? `RAM đỉnh: ${formatMemory(app.peakMemoryBytes)}` : null,
     ].filter(Boolean);
-    sub.textContent = parts.join(' · ');
+    for (const part of parts) {
+      const span = document.createElement('span');
+      span.textContent = part;
+      sub.appendChild(span);
+    }
+    if (app.bgLocationSec > 0) {
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = 'GPS nền';
+      sub.appendChild(tag);
+    }
+    if (app.cellBytes >= 20 * 1024 * 1024) {
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = 'Nhiều 4G/5G';
+      sub.appendChild(tag);
+    }
 
     const track = document.createElement('div');
     track.className = 'bar-track';
@@ -446,6 +552,7 @@ function renderAll() {
   resetBtn.classList.remove('hidden');
   resultsEl.classList.remove('hidden');
   renderSummary(data);
+  renderInsights(data);
   renderPowerSection(data);
   renderJetsamSection(data);
   renderCpuSection(data);
@@ -496,6 +603,104 @@ filterBtns.forEach((btn) => {
     jetsamFilter = btn.dataset.filter || 'all';
     if (currentAnalysis) renderJetsamSection(currentAnalysis);
   });
+});
+
+function buildReportText(data) {
+  const lines = ['BÁO CÁO PHÂN TÍCH PIN IPHONE'];
+  const session = data.powerSessions[selectedSessionIdx] || data.powerSessions[0];
+
+  if (session) {
+    lines.push(
+      '',
+      `Phiên: ${session.timestamp || session.filename}`,
+      `Thiết bị: ${session.machineConfig || 'iPhone'}${session.osVersion ? ` · ${session.osVersion}` : ''}`,
+      `Tụt pin: ${session.totalDrain}% · Năng lượng: ${session.energyConsumed.toLocaleString()} · Cắm sạc: ${formatDuration(session.pluggedInDuration)}`
+    );
+    const topApps = session.apps.filter((a) => a.bgEnergy > 0).slice(0, 8);
+    if (topApps.length > 0) {
+      lines.push('', 'Top app hao pin nền:');
+      topApps.forEach((a, i) => {
+        lines.push(`${i + 1}. ${a.name}: ${a.bgEnergy.toLocaleString()} bg_E · ${Math.round(a.bgUnpluggedSec)}s nền rút sạc · Wi-Fi ${formatBytes(a.wifiBytes)}${a.cellBytes > 0 ? ` · 4G/5G ${formatBytes(a.cellBytes)}` : ''}`);
+      });
+    }
+  }
+
+  if (data.jetsamDelta) {
+    lines.push('', 'Tiến trình tăng CPU mạnh nhất (giữa 2 mốc Jetsam):');
+    data.jetsamDelta.processes.slice(0, 8).forEach((p, i) => {
+      lines.push(`${i + 1}. ${p.name}: +${p.deltaCpuTime}s`);
+    });
+  } else if (data.jetsamSnapshots.length > 0) {
+    const latest = data.jetsamSnapshots[data.jetsamSnapshots.length - 1];
+    lines.push('', 'Tiến trình CPU cao nhất:');
+    latest.processes.slice(0, 8).forEach((p, i) => {
+      lines.push(`${i + 1}. ${p.name}: ${p.cpuTime.toFixed(1)}s`);
+    });
+  }
+
+  if (data.batteryHealth) {
+    const bh = data.batteryHealth;
+    const pct = bh.maximumCapacityPercent ||
+      (bh.nominalChargeCapacity && bh.designCapacity
+        ? Math.round((bh.nominalChargeCapacity / bh.designCapacity) * 100)
+        : null);
+    lines.push('', `Sức khỏe pin: ${pct !== null ? `~${pct}%` : 'đã đọc'}${bh.cycleCount ? ` · ${bh.cycleCount} chu kỳ` : ''}`);
+  }
+
+  if (data.cpuResources.length > 0) {
+    lines.push('', 'Cảnh báo tài nguyên:');
+    for (const item of data.cpuResources.slice(0, 10)) {
+      lines.push(`- [${item.resourceType}] ${item.appName}: ${item.detailLine}`);
+    }
+  }
+
+  if (data.crashes.length > 0) {
+    lines.push('', 'Crash:');
+    for (const c of data.crashes.slice(0, 10)) {
+      lines.push(`- ${c.appName}: ${c.reason}${c.timestamp ? ` (${c.timestamp})` : ''}`);
+    }
+  }
+
+  const insights = data.insights || [];
+  if (insights.length > 0) {
+    lines.push('', 'Chẩn đoán & gợi ý:');
+    for (const insight of insights) {
+      lines.push(`- [${INSIGHT_LEVEL_LABELS[insight.level] || insight.level}] ${insight.title}`);
+      if (insight.detail) lines.push(`  ${insight.detail}`);
+      if (insight.action) lines.push(`  -> ${insight.action}`);
+    }
+  }
+
+  return lines.join('\n');
+}
+
+async function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.appendChild(area);
+  area.select();
+  document.execCommand('copy');
+  area.remove();
+}
+
+copyReportBtn.addEventListener('click', async () => {
+  if (!currentAnalysis) return;
+  const original = copyReportBtn.textContent;
+  try {
+    await copyText(buildReportText(currentAnalysis));
+    copyReportBtn.textContent = 'Đã sao chép ✓';
+  } catch {
+    copyReportBtn.textContent = 'Không thể sao chép';
+  }
+  setTimeout(() => {
+    copyReportBtn.textContent = original;
+  }, 1600);
 });
 
 resetBtn.addEventListener('click', () => {

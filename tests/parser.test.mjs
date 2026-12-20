@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parseLogFile, analyzeFiles, getFriendlyAppName, decodeHashPayload } from '../web/js/parser.js';
+import { parseLogFile, analyzeFiles, buildInsights, getFriendlyAppName, decodeHashPayload } from '../web/js/parser.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOGS_DIR = path.resolve(__dirname, '../logs');
@@ -130,4 +130,83 @@ test('parseLogFile merges last_value_CycleCount and NominalChargeCapacity from A
   assert.equal(res.data.cycleCount, 1960);
   assert.equal(res.data.nominalChargeCapacity, 3349);
   assert.equal(res.data.designCapacity, 3943);
+});
+
+test('buildInsights surfaces silent apps, GPS, AI daemons and resource rates from real logs', () => {
+  const names = fs.readdirSync(LOGS_DIR);
+  const entries = names.map((name) => ({
+    name,
+    text: fs.readFileSync(path.join(LOGS_DIR, name), 'utf8'),
+  }));
+  const analysis = analyzeFiles(entries);
+  const insights = analysis.insights || buildInsights(analysis);
+  assert.ok(insights.length > 0);
+
+  assert.ok(insights.some((i) => i.title.includes('Lịch Vạn Niên')), 'silent third-party app insight');
+  assert.ok(insights.some((i) => i.level === 'danger' && i.title.includes('lập chỉ mục')), 'AI daemon insight');
+  assert.ok(insights.some((i) => i.title.includes('Tăng CPU mạnh nhất') || i.title.includes('tăng CPU mạnh nhất')), 'jetsam delta insight');
+  assert.ok(insights.some((i) => i.title.includes('Mức tụt pin lúc chờ') || i.title.includes('Tụt')), 'standby drain insight');
+
+  const order = { danger: 0, warn: 1, info: 2 };
+  for (let i = 1; i < insights.length; i += 1) {
+    assert.ok(order[insights[i - 1].level] <= order[insights[i].level], 'insights sorted by severity');
+  }
+});
+
+test('buildInsights flags location, audio, cellular, memory, wakeups, disk writes and repeated crashes', () => {
+  const powerPayload = {
+    log_timestamp: '2026-12-20T12:00:00+0000',
+    total_drain: 30,
+    energy_consumed: 999999,
+    plugged_in_duration: 0,
+    machine_config: 'iPhone12,5',
+    metrics: [
+      {
+        app_bundleid: 'com.example.heavy',
+        power_metrics: {
+          app_energy: { bg: { cpu: 900 }, fg: { cpu: 10 }, total: { cpu: 910 } },
+          app_time: {
+            bg_unplugged: { total: 900 },
+            bg_total: { total: 900, location: 120, audio: 80 },
+            fg_unplugged: 0,
+            fg_total: 0,
+          },
+          network_io: {
+            wifi: { totalUpload: 0, totalDownload: 0 },
+            cellular: { totalUpload: 0, totalDownload: 30 * 1024 * 1024 },
+          },
+        },
+        performance_metrics: { memory: { peak: 400 * 1024 * 1024 } },
+      },
+    ],
+  };
+
+  const analysis2 = analyzeFiles([
+    { name: 'log-power-2026-12-20-120000.session', text: `{"bug_type":"278"}\n${JSON.stringify(powerPayload)}` },
+    { name: 'Demo.wakeups_resource-2026-12-20-100000.ips', text: '{"bug_type":"202","app_name":"DemoApp","timestamp":"2026-12-20 10:00:00 +0700"}\nEvent: wakeups\nWakeups: 45001 wakeups over 150 seconds (300 wakeups per second average)' },
+    { name: 'Demo.diskwrites_resource-2026-12-20-100000.ips', text: '{"bug_type":"202","app_name":"DemoApp","timestamp":"2026-12-20 10:00:00 +0700"}\nEvent: disk writes\nDisk writes: 12000 MB of writes over 150 seconds (80 MB/s average)' },
+    { name: 'Crashy-2026-12-20-100000.ips', text: '{"bug_type":"309","app_name":"Crashy","timestamp":"2026-12-20 10:00:00 +0700"}\n{"procName":"Crashy","exception":{"type":"EXC_CRASH","subtype":"SIGABRT"}}' },
+    { name: 'Crashy-2026-12-20-110000.ips', text: '{"bug_type":"309","app_name":"Crashy","timestamp":"2026-12-20 11:00:00 +0700"}\n{"procName":"Crashy","exception":{"type":"EXC_CRASH","subtype":"SIGABRT"}}' },
+  ]);
+  assert.equal(analysis2.powerSessions.length, 1);
+  const heavy = analysis2.powerSessions[0].apps[0];
+  assert.equal(heavy.bgLocationSec, 120);
+  assert.equal(heavy.bgAudioSec, 80);
+  assert.equal(heavy.peakMemoryBytes, 400 * 1024 * 1024);
+
+  const titles = analysis2.insights.map((i) => i.title);
+  assert.ok(titles.some((t) => t.includes('Tụt 30%')), 'standby drain insight');
+  assert.ok(titles.some((t) => t.includes('chạy ngầm dù không mở')), 'silent app insight');
+  assert.ok(titles.some((t) => t.includes('GPS/Định vị nền')), 'location insight');
+  assert.ok(titles.some((t) => t.includes('phát âm thanh dưới nền')), 'audio insight');
+  assert.ok(titles.some((t) => t.includes('dữ liệu di động')), 'cellular insight');
+  assert.ok(titles.some((t) => t.includes('ngốn RAM')), 'memory insight');
+  assert.ok(titles.some((t) => t.includes('wakeups')), 'wakeups insight');
+  assert.ok(titles.some((t) => t.includes('ghi') || t.includes('Ghi bộ nhớ flash')), 'disk writes insight');
+  assert.ok(titles.some((t) => t.includes('crash lặp lại')), 'repeated crash insight');
+
+  const wakeInsight = analysis2.insights.find((i) => i.title.includes('wakeups'));
+  assert.match(wakeInsight.detail, /300 wakeups\/giây/);
+  const diskInsight = analysis2.insights.find((i) => i.title.includes('Ghi bộ nhớ flash'));
+  assert.match(diskInsight.detail, /80 MB\/giây/);
 });
